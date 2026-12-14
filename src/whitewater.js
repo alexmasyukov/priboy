@@ -5,7 +5,7 @@ import { floor, width } from './tank.js'
 // Continue only the render field. Reflect the lateral density profile and
 // taper it into the open sea. Salva retains its original solid boundaries.
 export function extendField(surface, cell, wall) {
-  const { field, size: n, palette, isolation } = surface
+  const { field, size: n, isolation } = surface
   const half = n / 2
   const sea = Math.round(half - surface.position.y / cell)
   const edge = Math.floor(width / cell) - 1
@@ -31,7 +31,6 @@ export function extendField(surface, cell, wall) {
         const water = field[from]
         const beyond = Math.max(water, level * T.MathUtils.smoothstep(i, paddle, paddle + 4))
         field[q] = beyond * (1 - blend) + level * blend
-        palette[q * 3] = palette[from * 3] * (1 - blend)
       }
     }
   }
@@ -72,7 +71,7 @@ export function whitewater(pass) {
 
   spray.frustumCulled = false
   pass.add(spray)
-  let foam, last, wall, cursor, seed
+  let last, wall, cursor, seed
 
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
@@ -80,7 +79,6 @@ export function whitewater(pass) {
   }
 
   function reset(tank) {
-    foam = new Float32Array(tank.count)
     last = new Float32Array(tank.velocities)
     wall = tank.wall
     wet.fill(0)
@@ -105,8 +103,7 @@ export function whitewater(pass) {
       xyz[j + 2] += velocity[j + 2] * DT
     }
 
-    // Foam rides individual water particles. Velocity changes on impact,
-    // aerated lips and shallow, fast return flow feed it independently.
+    // Impacts, fast crests and shallow return flow eject spray.
     for (let i = 0; i < tank.count; i++) {
       const j = 3 * i, x = p[j], y = p[j + 1], z = p[j + 2]
       const vx = v[j], vy = v[j + 1], vz = v[j + 2]
@@ -118,7 +115,6 @@ export function whitewater(pass) {
       const wash = Math.max(0, 0.55 - shallow) * speed * 0.54
       const exposure = T.MathUtils.smoothstep(y, -0.55, 0.04)
       const source = Math.min(1, Math.max(lip, hit, wash)) * exposure
-      foam[i] = Math.min(1, foam[i] * 0.982 + source * (hit > 0.25 ? 0.61 : 0.105))
 
       if (shallow < 0.38) {
         const u = Math.floor((x + 8) * 8), w = Math.floor((z + 8) * 8)
@@ -149,7 +145,6 @@ export function whitewater(pass) {
 
   return {
     reset, step, trail,
-    get foam() { return foam },
     extend(surface, cell) { extendField(surface, cell, wall) },
     update() {
       trail.needsUpdate = true

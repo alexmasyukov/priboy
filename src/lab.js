@@ -12,8 +12,6 @@ const resolution = 64, cell = 0.25, scale = cell * resolution / 2
 function triangulate(surface, positions, view) {
   const n = resolution, r = 1.9 * spacing / cell
   const field = surface.field
-  const foam = view?.foam
-  if (foam) surface.palette.fill(0)
   field.fill(0)
   surface.normal_cache.fill(0)
 
@@ -31,9 +29,7 @@ function triangulate(surface, positions, view) {
         for (let a = Math.ceil(x - r); a < x + r; a++) {
           const w = u - ((a - x) / r) ** 2
           if (w <= 0) continue
-          const weight = w * w * w
-          field[offset + a] += weight
-          if (foam) surface.palette[(offset + a) * 3] += foam[i / 3] * weight
+          field[offset + a] += w * w * w
         }
       }
     }
@@ -93,7 +89,7 @@ export async function labScene(renderer, scene, camera, audio, realistic = false
   studio.add(light)
   terrain(studio)
 
-  const surface = new MarchingCubes(resolution, clay(0x21a8e1), false, realistic, realistic ? 60000 : 36000)
+  const surface = new MarchingCubes(resolution, clay(0x21a8e1), false, false, realistic ? 60000 : 36000)
   surface.material.polygonOffset = true
   surface.material.polygonOffsetFactor = 1
   surface.material.polygonOffsetUnits = 1

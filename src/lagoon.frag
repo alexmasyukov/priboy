@@ -1,7 +1,5 @@
 uniform sampler2D bottomMap, bedDepth, thicknessMap, mirrorMap;
-uniform vec3 seabed;
 varying vec3 world, slope;
-varying float froth;
 
 void main(){
   vec2 p=world.xz;
@@ -26,7 +24,7 @@ void main(){
   vec2 fine=vec2(c.r+d.g,c.g+d.r)-1.;
   vec2 micro=texture2D(noiseMap,st*vec2(1.7,1.22)+0.1*c.gr+time*0.12).rg-0.5;
   vec2 ripples=(chop*0.113+fine*0.14+micro*0.105)*(0.25+0.055*wind);
-  float energy=clamp(froth/1.28+0.75*abs(base.x),0.,1.);
+  float energy=0.75*abs(base.x);
   vec2 turbulence=texture2D(noiseMap,world.zy*vec2(0.73,0.41)+a.rg*0.16-time*0.09).rg-0.5;
   vec3 eddy=vec3(turbulence.x,turbulence.y,c.g-0.5);
   vec3 N=normalize(base+vec3(ripples.x,0.071*(b.g-c.g),ripples.y)+eddy*energy*0.51);
@@ -70,25 +68,6 @@ void main(){
   color=mix(color,env,fresnel);
   float sparkle=clamp(dot(R,sunDir),0.,1.);
   color+=vec3(1.,0.88,0.64)*(6.8*pow(sparkle,1620.)+0.14*pow(sparkle,58.));
-  float contact=1.-smoothstep(0.018,0.23,bed);
-  float crest=clamp(froth/1.28,0.,1.);
-  // Two projections prevent foam stretching over a vertical front.
-  vec2 film=world.zy+world.x*vec2(0.38,0.24);
-  vec4 f=texture2D(noiseMap,film*0.65+0.018*b.rg-vec2(0.01,time*0.11));
-  vec4 g=texture2D(noiseMap,film*1.94+0.06*f.rr+vec2(time*0.04,0.));
-  float face=smoothstep(0.24,0.81,abs(base.x));
-  vec4 granules=mix(d,g,face);
-  vec4 swirls=mix(c,f,face);
-  float lace=0.57*swirls.r+0.28*granules.r+0.15*granules.g;
-  float bubbles=swirls.b*0.19+granules.b*0.33;
-  float runup=(1.-smoothstep(0.09,0.43,world.y+seabed.x-seabed.y*max(0.,seabed.z-world.x)));
-  float strength=crest*0.61+max(contact*0.6,runup*0.58);
-  float white=smoothstep(0.91,1.26,strength+(lace-0.37)*3.05+bubbles);
-  white*=smoothstep(0.01,0.25,strength);
-  vec3 foam=vec3(0.96,0.98,1.)*(0.7+0.28*light+0.24*granules.a);
-  float flecks=smoothstep(0.61,0.89,granules.a+0.15*granules.b)*strength;
-  float coverage=min(0.96,white*0.74+0.16*crest+0.47*flecks);
-  color=mix(color,foam,coverage);
   color=mix(color,haze,1.-exp(-0.005*max(0.,z-15.)));
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>

@@ -5,7 +5,7 @@ import { Scene } from 'three'
 import { Tank } from '../src/tank.js'
 import { extendField, whitewater } from '../src/whitewater.js'
 
-test('visual foam, spray and wet sand leave the Salva wave and falling body unchanged', () => {
+test('spray and wet sand leave the Salva wave and falling body unchanged', () => {
   const wasm = new WebAssembly.Module(readFileSync(new URL('../src/fluid.wasm', import.meta.url)))
   const lab = new Tank(new WebAssembly.Instance(wasm).exports, 15)
   const coast = new Tank(new WebAssembly.Instance(wasm).exports, 15)
@@ -27,26 +27,23 @@ test('visual foam, spray and wet sand leave the Salva wave and falling body unch
     }
   }
 
-  assert.ok(fx.foam.some(value => value > 0.25))
   assert.ok(fx.trail.image.data.some(value => value > 0))
   assert.ok(scene.children[0].geometry.attributes.life.array.some(value => value > 0))
   fx.reset(coast)
-  assert.ok(fx.foam.every(value => !value))
+  assert.ok(scene.children[0].geometry.attributes.life.array.every(value => !value))
   assert.ok(fx.trail.image.data.every(value => !value))
 })
 
 test('the render extension joins the sea at mean level without touching the central wave', () => {
   const size = 64
-  const field = new Float32Array(size ** 3), palette = new Float32Array(3 * size ** 3)
+  const field = new Float32Array(size ** 3)
   const index = (x, y, z) => x + size * (y + size * z)
-  const surface = { size, field, palette, isolation: 1.28, position: { y: 5 } }
+  const surface = { size, field, isolation: 1.28, position: { y: 5 } }
   const middle = index(33, 19, 28)
   field[middle] = 3
-  palette[3 * middle] = 0.5
 
   extendField(surface, 0.25, 5.5)
   assert.equal(field[middle], 3)
-  assert.equal(palette[3 * middle], 0.5)
   assert.ok(field.every(Number.isFinite))
 
   for (const [x, z] of [[61, 32], [32, 61], [32, 3]]) {

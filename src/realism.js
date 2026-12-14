@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { depth, slope, spacing, toe } from './tank.js'
+import { spacing } from './tank.js'
 import { makeNoise } from './textures.js'
 import { headland } from './headland.js'
 import { whitewater } from './whitewater.js'
@@ -128,7 +128,7 @@ export function realismView(renderer, scene, camera, surface) {
   const group = new T.Group()
   scene.add(group)
   const pass = new T.Scene()
-  const foam = whitewater(pass)
+  const effects = whitewater(pass)
   const resolution = new T.Vector2()
 
   const bed = new T.WebGLRenderTarget(1, 1, {
@@ -146,7 +146,6 @@ export function realismView(renderer, scene, camera, surface) {
   const clip = [new T.Plane(new T.Vector3(0, 1, 0), -0.025)]
 
   const uniforms = {
-    seabed: { value: new T.Vector3(depth, slope, toe) },
     time: { value: 0 },
     wind: { value: 0 },
     resolution: { value: resolution },
@@ -157,7 +156,7 @@ export function realismView(renderer, scene, camera, surface) {
     bedDepth: { value: bed.depthTexture },
     thicknessMap: { value: volume.texture },
     mirrorMap: { value: mirror.texture },
-    trail: { value: foam.trail }
+    trail: { value: effects.trail }
   }
 
   uniforms.noiseMap.value.anisotropy = 4
@@ -168,10 +167,8 @@ export function realismView(renderer, scene, camera, surface) {
     return new T.ShaderMaterial({
       defines: far ? { OFFSHORE: 1 } : {},
       uniforms,
-      vertexColors: !far,
       vertexShader: `
         varying vec3 world, slope;
-        varying float froth;
         uniform float time, wind;
         void main(){
           world=(modelMatrix*vec4(position,1.)).xyz;
@@ -183,10 +180,8 @@ export function realismView(renderer, scene, camera, surface) {
             float k=edge*min(1.,wind/14.)*(1.-smoothstep(22.,85.,length(p)));
             world.y+=k*(0.14*sin(a)+0.23*sin(b));
             slope=vec3(-0.19*k*cos(a)-0.14*k*cos(b),1.,0.04*k*cos(a)-0.06*k*cos(b));
-            froth=0.;
           #else
             slope=normal;
-            froth=color.r;
           #endif
           gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         }`,
@@ -248,12 +243,11 @@ export function realismView(renderer, scene, camera, surface) {
 
   return {
     object, draw,
-    get foam() { return foam.foam },
-    extend: foam.extend,
-    step: foam.step,
+    extend: effects.extend,
+    step: effects.step,
     reset(tank) {
       dirty = true
-      foam.reset(tank)
+      effects.reset(tank)
     },
     visible(value) {
       if (group.visible !== value) dirty = true
@@ -262,7 +256,7 @@ export function realismView(renderer, scene, camera, surface) {
     update(tank) {
       uniforms.time.value = tank.time
       uniforms.wind.value = tank.wind
-      foam.update()
+      effects.update()
     }
   }
 }
