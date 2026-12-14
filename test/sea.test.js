@@ -118,3 +118,30 @@ test('a ball can strike still water on the open coast', () => {
   assert.ok(peak > 0.03)
   assert.ok(sea.bed.some((v, i) => v > sea.base[i] + 0.3))
 })
+
+test('a plunging crest overhangs the trough before landing and kicking up spray', () => {
+  const sea = new Sea(true)
+  sea.reset(8)
+  const front = sea.breakers.fronts[Math.floor(NZ / 2)]
+  let curled = false, struck = false
+
+  for (let i = 0; i < 285; i++) {
+    sea.step(8)
+    if (i < 90 || !front.active) continue
+
+    if (!front.landed && front.reach > 0.4 && front.lip < front.top + front.rise - 0.04 && front.lip > front.trough) {
+      curled = true
+    }
+
+    if (curled && front.landed && front.spray > 0.6) {
+      struck = true
+      assert.ok(front.hitX < front.x)
+      break
+    }
+  }
+
+  assert.ok(curled)
+  assert.ok(struck)
+  sea.reset(0)
+  assert.ok(sea.breakers.fronts.every(f => !f.active && !f.spray))
+})

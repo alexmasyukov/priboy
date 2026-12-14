@@ -78,6 +78,10 @@ void main() {
   float edge = 1.-smoothstep(0.006,0.052,data.b);
   float wash = 1.-smoothstep(0.035,0.35,data.b);
   float energy = min(0.85,data.g) * (0.48+0.36*wash);
+  // Before overturning the face is dark. The fallen lip supplies white water.
+  float unbroken = smoothstep(1.1,2.25,p.x);
+  breaker *= 1. - unbroken;
+  energy *= 1. - 0.83*unbroken;
   vec2 drift = p*vec2(0.235,0.322) + vec2(0.068*t,0.);
   vec4 a = texture2D(noiseMap,drift + (n2.rg-0.5)*0.037);
   vec4 b = texture2D(noiseMap,drift.yx*2.53 + 0.025*a.rr - vec2(0.,0.04*t));

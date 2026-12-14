@@ -1,6 +1,9 @@
-// Metres, seconds, and depth-integrated discharge (m²/s) on staggered faces.
-export const NX = 240, NZ = 384, DX = 0.16, X0 = -7, Z0 = -NZ * DX / 2
-export const DT = 1 / 60
+import { Breakers } from './breakers.js'
+
+import { NX, NZ, DX, X0, Z0, DT } from './grid.js'
+
+export { NX, NZ, DX, X0, Z0, DT } from './grid.js'
+
 const N = NX * NZ, ratio = DT / DX
 const field = () => new Float32Array(N)
 
@@ -41,6 +44,7 @@ export class Sea {
 
   constructor(openCoast = false) {
     this.openCoast = openCoast
+    this.breakers = openCoast ? new Breakers() : null
     this.terrain = openCoast ? shingle : terrain
 
     for (let i = 0; i < N; i++) {
@@ -57,6 +61,7 @@ export class Sea {
     this.foam.fill(0)
     this.nextFoam.fill(0)
     this.wet.fill(0)
+    this.breakers?.reset()
 
     for (let i = 0; i < N; i++) {
       this.level[i] = Math.max(this.bed[i], 0)
@@ -191,6 +196,7 @@ export class Sea {
     if (this.openCoast) {
       this.foam = this.nextFoam
       this.nextFoam = foam
+      this.breakers.step(this)
     }
 
     this.drive()

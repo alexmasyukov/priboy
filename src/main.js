@@ -1,4 +1,5 @@
 import { controls } from './ui.js'
+import { rollers } from './roller.js'
 import { splashes } from './splash.js'
 import { soundscape } from './audio.js'
 import * as T from 'three'
@@ -55,6 +56,7 @@ if (openCoast) {
 const { draw, overlay } = ocean(renderer, scene, camera, sea, uniforms)
 // The fine shingle is visible to the main camera only.
 camera.layers.enable(1)
+const updateRollers = openCoast ? rollers(overlay, sea, uniforms) : null
 const spray = splashes(overlay, openCoast ? uniforms.noiseMap : null)
 
 const state = { wind: 8, height: 8, size: 1.6, rate: 1, paused: false, shape: 'cube' }
@@ -84,6 +86,12 @@ overlay.add(marker)
 let yaw, elevation, distance, dirty = true, shadows = true
 
 function updateCamera() {
+  if (openCoast) {
+    // Keep the entire horizon over the sea, even on ultrawide screens.
+    const edge = Math.min(1.35, Math.atan(camera.aspect * Math.tan(camera.fov * Math.PI / 360)) + 0.12)
+    yaw = T.MathUtils.clamp(yaw, -Math.PI + edge, -edge)
+  }
+
   const flat = distance * Math.cos(elevation)
   camera.position.set(flat * Math.sin(yaw), distance * Math.sin(elevation), flat * Math.cos(yaw)).add(focus)
   camera.lookAt(focus)
@@ -164,6 +172,7 @@ function resize() {
   pixelRatio = Math.min(devicePixelRatio, 1.7, Math.sqrt(3500000 / (innerWidth * innerHeight)))
   renderer.setPixelRatio(pixelRatio)
   renderer.setSize(innerWidth, innerHeight)
+  if (distance) updateCamera()
   dirty = true
 }
 
@@ -225,7 +234,7 @@ canvas.onpointermove = event => {
     if (next && spread) zoom(spread / next)
     spread = next
   } else {
-    yaw = T.MathUtils.clamp(yaw - dx * 0.006, openCoast ? -1.98 : -0.95, openCoast ? -1.12 : 1.1)
+    yaw = T.MathUtils.clamp(yaw - dx * 0.006, openCoast ? -1.98 : -0.95, openCoast ? -0.52 : 1.1)
     elevation = T.MathUtils.clamp(elevation + dy * 0.006, openCoast ? 0 : 0.65, 1.44)
     updateCamera()
   }
@@ -272,6 +281,7 @@ function frame(now) {
     marker.position.set(target.x, sea.sample(target.x, target.z) + 0.055, target.z)
     marker.scale.setScalar(state.size * 0.59)
     const moving = physics.bodies.some(({ body }) => body.sleepState !== 2)
+    if (update || shadows) updateRollers?.()
     draw(update || shadows, shadows || moving, moving)
     audio.update(sea.time, sea.wind)
     dirty = false
