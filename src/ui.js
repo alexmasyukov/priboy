@@ -1,6 +1,8 @@
 import * as T from 'three'
 
 const paths = {
+  mesh: 'M3 17L9 3l12 5-2 13zM9 3l4 10 8-5M3 17l10-4 6 8',
+  side: 'M3 5h18v14H3zM3 14l6-3 4 2 8-4',
   cloud: 'M7 19a5 5 0 1 1 1-10 6 6 0 0 1 11.6 2.4A4 4 0 0 1 19 19z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5',
   eye: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -57,7 +59,8 @@ export function controls(state, renderer, makeObject, actions) {
   thumbnails(renderer, makeObject)
   document.querySelectorAll('[data-icon]').forEach(el => icon(el, el.dataset.icon))
   const coast = document.body.classList.contains('coast')
-  byId(coast ? 'coast' : 'bay').setAttribute('aria-current', 'page')
+  const lab = document.body.classList.contains('lab')
+  byId(lab ? 'lab' : coast ? 'coast' : 'bay').setAttribute('aria-current', 'page')
   const hint = byId('instruction')
   let timer
 
@@ -73,7 +76,7 @@ export function controls(state, renderer, makeObject, actions) {
 
   const panels = { weather: 'wind-panel', settings: 'prefs' }
 
-  if (coast) {
+  if (coast || lab) {
     panels.tools = 'object-tools'
     byId('object-tools').hidden = true
   }
@@ -99,12 +102,14 @@ export function controls(state, renderer, makeObject, actions) {
   }
 
   for (const key of ['wind', 'height']) {
+    byId(key).value = state[key]
     byId(key).oninput = e => {
       state[key] = Number(e.target.value)
       const label = state[key] + (key === 'wind' ? ' м/с' : ' м')
       byId(key + '-value').value = label
       if (key === 'wind') byId('reading').textContent = label
     }
+    byId(key).dispatchEvent(new Event('input'))
   }
 
   function choose(attr, update) {
@@ -116,6 +121,12 @@ export function controls(state, renderer, makeObject, actions) {
         update(button.dataset[attr])
       }
     }
+  }
+
+  if (lab) {
+    choose('mode', actions.mode)
+    byId('wave').onclick = actions.wave
+    byId('side').onclick = actions.side
   }
 
   choose('rate', rate => state.rate = Number(rate))

@@ -9,57 +9,86 @@ import { makeNoise } from './textures.js'
 import { buildShingle } from './shingle.js'
 import { buildBeach } from './beach.js'
 import { ocean } from './ocean.js'
+import { labScene } from './lab.js'
 
-const openCoast = new URLSearchParams(location.search).get('scene') !== 'bay'
+const selected = new URLSearchParams(location.search).get('scene')
+const lab = selected === 'lab'
+const openCoast = !lab && selected !== 'bay'
+document.body.classList.toggle('lab', lab)
 document.body.classList.toggle('coast', openCoast)
 const canvas = document.querySelector('#view')
 const renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' })
 renderer.setClearColor(0x000000, 0)
-renderer.shadowMap.enabled = true
+renderer.shadowMap.enabled = !lab
 renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene()
 const camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.16, openCoast ? 1200 : 140)
-const sun = new T.DirectionalLight(openCoast ? 0xe2ecff : 0xfff1d7, openCoast ? 0.86 : 2.45)
-sun.position.set(9, 15, -10)
-sun.castShadow = true
-Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 19, bottom: -19, near: 0.5, far: 60 })
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.normalBias = 0.015
-sun.shadow.bias = -0.00008
-sun.shadow.radius = 3
-
-scene.add(sun, openCoast
-  ? new T.HemisphereLight(0xe5efff, 0x736f68, 2.15)
-  : new T.HemisphereLight(0xe2f3ff, 0xffdfbb, 1.48)
-)
-
-const sea = new Sea(openCoast)
 const audio = soundscape()
 
-const physics = new Physics(sea, (x, y, z, radius, speed) => {
-  spray.emit(x, y, z, radius, speed)
-  audio.splash(speed)
-})
+function classicScene() {
+  const sun = new T.DirectionalLight(openCoast ? 0xe2ecff : 0xfff1d7, openCoast ? 0.86 : 2.45)
+  sun.position.set(9, 15, -10)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 19, bottom: -19, near: 0.5, far: 60 })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = 0.015
+  sun.shadow.bias = -0.00008
+  sun.shadow.radius = 3
 
-const uniforms = {
-  time: { value: 0 },
-  wind: { value: 8 },
-  noiseMap: { value: makeNoise() }
+  scene.add(sun, openCoast
+    ? new T.HemisphereLight(0xe5efff, 0x736f68, 2.15)
+    : new T.HemisphereLight(0xe2f3ff, 0xffdfbb, 1.48)
+  )
+
+  const sea = new Sea(openCoast)
+
+  const physics = new Physics(sea, (x, y, z, radius, speed) => {
+    spray.emit(x, y, z, radius, speed)
+    audio.splash(speed)
+  })
+
+  const uniforms = {
+    time: { value: 0 },
+    wind: { value: 8 },
+    noiseMap: { value: makeNoise() }
+  }
+
+  const makeObject = buildBeach(scene, physics, uniforms)
+
+  if (openCoast) {
+    buildShingle(scene, uniforms.noiseMap)
+  }
+
+  const { draw, overlay } = ocean(renderer, scene, camera, sea, uniforms)
+  // The fine shingle is visible to the main camera only.
+  camera.layers.enable(1)
+  const updateRollers = openCoast ? rollers(overlay, sea, uniforms) : null
+  const spray = splashes(overlay, openCoast ? uniforms.noiseMap : null)
+
+  return {
+    makeObject, overlay, sea,
+    drop: physics.drop.bind(physics),
+    reset(wind) {
+      physics.reset(wind)
+      spray.clear()
+    },
+    step(wind) {
+      physics.step()
+      sea.step(wind)
+      if (spray.active) spray.step(DT)
+    },
+    draw(changed) {
+      const moving = physics.bodies.some(({ body }) => body.sleepState !== 2)
+      if (changed) updateRollers?.()
+      draw(changed, shadows || moving, moving)
+    }
+  }
 }
 
-const makeObject = buildBeach(scene, physics, uniforms)
+const simulation = lab ? await labScene(renderer, scene, camera, audio) : classicScene()
+const { makeObject, overlay } = simulation
 
-if (openCoast) {
-  buildShingle(scene, uniforms.noiseMap)
-}
-
-const { draw, overlay } = ocean(renderer, scene, camera, sea, uniforms)
-// The fine shingle is visible to the main camera only.
-camera.layers.enable(1)
-const updateRollers = openCoast ? rollers(overlay, sea, uniforms) : null
-const spray = splashes(overlay, openCoast ? uniforms.noiseMap : null)
-
-const state = { wind: 8, height: 8, size: 1.6, rate: 1, paused: false, shape: 'cube' }
+const state = { wind: lab ? 15 : 8, height: 8, size: 1.6, rate: 1, paused: false, shape: 'cube' }
 const target = new T.Vector3()
 const lastDrop = new T.Vector3()
 const focus = new T.Vector3()
@@ -108,6 +137,18 @@ function aim(x, z) {
 function home() {
   const portrait = innerWidth < innerHeight
 
+  if (lab) {
+    focus.set(0, -0.48, 0)
+    yaw = portrait ? 0.94 : 0.35
+    elevation = portrait ? 0.96 : 0.50
+    distance = portrait ? 19 : 18
+    updateCamera()
+    aim(2.2, 0)
+    lastDrop.copy(target)
+    marker.visible = false
+    return
+  }
+
   if (openCoast) {
     focus.set(1.5, 1.59, 0)
     yaw = -1.17
@@ -130,8 +171,7 @@ function home() {
 }
 
 function reset() {
-  physics.reset(state.wind)
-  spray.clear()
+  simulation.reset(state.wind)
   shadows = true
   home()
 }
@@ -142,7 +182,7 @@ function drop() {
   const mesh = makeObject(shape, size)
   scene.add(mesh)
   lastDrop.copy(target)
-  physics.drop(mesh, shape, size, target.x, target.z, height)
+  simulation.drop(mesh, shape, size, target.x, target.z, height)
   shadows = true
   marker.visible = false
   ui.message('Ещё один бросок — клик по воде')
@@ -150,6 +190,28 @@ function drop() {
 
 const ui = controls(state, renderer, makeObject, {
   reset, home, sound: audio.toggle, pause: audio.pause,
+
+  mode(value) {
+    marker.visible = false
+    simulation.mode(value)
+    dirty = true
+  },
+
+  wave() {
+    if (state.paused) ui.pause(false)
+    marker.visible = false
+    simulation.wave()
+  },
+
+  side() {
+    if (yaw === 0 && elevation === 0.085) return home()
+    focus.set(0, 0.32, 0)
+    yaw = 0
+    elevation = 0.085
+    distance = 19
+    marker.visible = false
+    updateCamera()
+  },
 
   clean(hidden) {
     marker.visible = false
@@ -167,6 +229,7 @@ let pixelRatio
 
 function resize() {
   camera.aspect = innerWidth / innerHeight
+  if (lab) camera.fov = Math.max(40, 2 * Math.atan(0.46 / camera.aspect) * 180 / Math.PI)
   if (openCoast) camera.fov = camera.aspect < 1 ? 69 : 60
   camera.updateProjectionMatrix()
   pixelRatio = Math.min(devicePixelRatio, 1.7, Math.sqrt(3500000 / (innerWidth * innerHeight)))
@@ -180,15 +243,29 @@ resize()
 reset()
 window.addEventListener('resize', resize)
 
+function sample(x, z) {
+  return simulation.sea.sample(x, z)
+}
+
 function point(event) {
   ray.setFromCamera({ x: event.clientX / innerWidth * 2 - 1, y: 1 - event.clientY / innerHeight * 2 }, camera)
+  if (lab) {
+    if (simulation.pick(ray.ray, cursor)) {
+      aim(cursor.x, cursor.z)
+      return true
+    }
+    marker.visible = false
+    dirty = true
+    return false
+  }
+
   if (!ray.ray.intersectPlane(plane, cursor) || cursor.x < -5 || cursor.x > 21 || Math.abs(cursor.z) > 22) {
     marker.visible = false
     dirty = true
     return false
   }
 
-  plane.constant = -sea.sample(cursor.x, cursor.z)
+  plane.constant = -sample(cursor.x, cursor.z)
   ray.ray.intersectPlane(plane, cursor)
   plane.constant = 0
   aim(cursor.x, cursor.z)
@@ -204,7 +281,7 @@ function pinch() {
 }
 
 function zoom(factor) {
-  distance = T.MathUtils.clamp(distance * factor, openCoast ? 4.2 : 9, openCoast ? 15 : 31)
+  distance = T.MathUtils.clamp(distance * factor, lab ? 4 : openCoast ? 4.2 : 9, openCoast ? 15 : 36)
   updateCamera()
 }
 
@@ -234,8 +311,9 @@ canvas.onpointermove = event => {
     if (next && spread) zoom(spread / next)
     spread = next
   } else {
-    yaw = T.MathUtils.clamp(yaw - dx * 0.006, openCoast ? -1.98 : -0.95, openCoast ? -0.52 : 1.1)
-    elevation = T.MathUtils.clamp(elevation + dy * 0.006, openCoast ? 0 : 0.65, 1.44)
+    yaw -= dx * 0.006
+    if (!lab) yaw = T.MathUtils.clamp(yaw, openCoast ? -1.98 : -0.95, openCoast ? -0.52 : 1.1)
+    elevation = T.MathUtils.clamp(elevation + dy * 0.006, lab ? 0.03 : openCoast ? 0 : 0.65, 1.44)
     updateCamera()
   }
 }
@@ -251,7 +329,7 @@ canvas.onpointerup = e => {
 canvas.onpointerleave = () => {
   if (!pointers.size && !state.clean) {
     aim(lastDrop.x, lastDrop.z)
-    if (openCoast) marker.visible = false
+    if (openCoast || lab) marker.visible = false
   }
 }
 
@@ -267,23 +345,19 @@ let last = 0, accumulator = 0, frames = 0, measured = 0
 function frame(now) {
   const elapsed = Math.min(0.085, (now - last) / 1000)
   last = now
-  if (!state.paused) accumulator += elapsed * state.rate
+  if (!state.paused) accumulator = Math.min(lab ? DT * 2 : 0.11, accumulator + elapsed * state.rate)
   const update = accumulator >= DT
 
   while (accumulator >= DT) {
-    physics.step()
-    sea.step(state.wind)
-    if (spray.active) spray.step(DT)
+    simulation.step(state.wind)
     accumulator -= DT
   }
 
   if (update || dirty || state.size * 0.59 !== marker.scale.x) {
-    marker.position.set(target.x, sea.sample(target.x, target.z) + 0.055, target.z)
+    marker.position.set(target.x, sample(target.x, target.z) + 0.055, target.z)
     marker.scale.setScalar(state.size * 0.59)
-    const moving = physics.bodies.some(({ body }) => body.sleepState !== 2)
-    if (update || shadows) updateRollers?.()
-    draw(update || shadows, shadows || moving, moving)
-    audio.update(sea.time, sea.wind)
+    simulation.draw(update || shadows)
+    audio.update(simulation.sea.time, simulation.sea.wind)
     dirty = false
     shadows = false
   }

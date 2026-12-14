@@ -19,6 +19,8 @@ export default defineConfig({
         readFileSync('node_modules/' + name + '/LICENSE', 'utf8')
       )
 
+      licenses.push(readFileSync('fluid/NOTICE.txt', 'utf8'))
+
       for (const [file, asset] of Object.entries(bundle)) {
         if (asset.type === 'chunk' && asset.isEntry) {
           const code = asset.code.replaceAll('</script', '<\\/script')

@@ -22,6 +22,7 @@
     <nav class="glass scenes" aria-label="Сцена">
       <a href="?scene=coast" id="coast"><span data-icon="cloud"></span>Берег</a>
       <a href="?scene=bay" id="bay"><span data-icon="sun"></span>Бухта</a>
+      <a href="?scene=lab" id="lab"><span data-icon="mesh"></span>Физика</a>
     </nav>
     <div class="glass actions">
       <button id="hide" aria-label="Скрыть интерфейс (H)" data-icon="eye"></button>
@@ -47,6 +48,14 @@
       <button id="home"><span data-icon="home"></span>Вернуть камеру</button>
     </section>
   </header>
+  <aside class="glass lab-tools" aria-label="Вид и волны">
+    <button data-mode="surface" aria-pressed="true">Грани</button>
+    <button data-mode="wire">Сетка</button>
+    <button data-mode="particles">Частицы</button>
+    <div class="rule"></div>
+    <button id="side" data-icon="side" aria-label="Вид сбоку"></button>
+    <button id="wave"><span data-icon="waves"></span>Волна</button>
+  </aside>
   <footer>
     <div class="hint glass"><span data-icon="mouse"></span><span id="instruction">Нажмите на воду, чтобы бросить</span></div>
     <div class="glass dock">
