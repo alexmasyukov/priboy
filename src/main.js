@@ -10,19 +10,22 @@ import { buildShingle } from './shingle.js'
 import { buildBeach } from './beach.js'
 import { ocean } from './ocean.js'
 import { labScene } from './lab.js'
+import { floor } from './tank.js'
 
 const selected = new URLSearchParams(location.search).get('scene')
-const lab = selected === 'lab'
+const realistic = selected === 'realism'
+const lab = selected === 'lab' || realistic
+document.body.classList.toggle('realism', realistic)
 const openCoast = !lab && selected !== 'bay'
 document.body.classList.toggle('lab', lab)
 document.body.classList.toggle('coast', openCoast)
 const canvas = document.querySelector('#view')
 const renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' })
 renderer.setClearColor(0x000000, 0)
-renderer.shadowMap.enabled = !lab
+renderer.shadowMap.enabled = !lab || realistic
 renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene()
-const camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.16, openCoast ? 1200 : 140)
+const camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, realistic ? 0.12 : 0.16, openCoast || realistic ? 1200 : 140)
 const audio = soundscape()
 
 function classicScene() {
@@ -85,7 +88,7 @@ function classicScene() {
   }
 }
 
-const simulation = lab ? await labScene(renderer, scene, camera, audio) : classicScene()
+const simulation = lab ? await labScene(renderer, scene, camera, audio, realistic) : classicScene()
 const { makeObject, overlay } = simulation
 
 const state = { wind: lab ? 15 : 8, height: 8, size: 1.6, rate: 1, paused: false, shape: 'cube' }
@@ -123,6 +126,12 @@ function updateCamera() {
 
   const flat = distance * Math.cos(elevation)
   camera.position.set(flat * Math.sin(yaw), distance * Math.sin(elevation), flat * Math.cos(yaw)).add(focus)
+
+  if (realistic) {
+    const ground = Math.min(1.9, floor(camera.position.x))
+    camera.position.y = Math.max(1.24, ground + 0.64, camera.position.y)
+  }
+
   camera.lookAt(focus)
   camera.updateMatrixWorld()
   dirty = true
@@ -136,6 +145,18 @@ function aim(x, z) {
 
 function home() {
   const portrait = innerWidth < innerHeight
+
+  if (realistic) {
+    focus.set(0.8, 0.38, 0)
+    yaw = portrait ? -1.26 : -1.126
+    elevation = portrait ? 0.34 : 0.226
+    distance = portrait ? 9.3 : 8.6
+    updateCamera()
+    aim(1.55, 0)
+    lastDrop.copy(target)
+    marker.visible = false
+    return
+  }
 
   if (lab) {
     focus.set(0, -0.48, 0)
@@ -208,7 +229,7 @@ const ui = controls(state, renderer, makeObject, {
     focus.set(0, 0.32, 0)
     yaw = 0
     elevation = 0.085
-    distance = 19
+    distance = realistic ? 10.5 : 19
     marker.visible = false
     updateCamera()
   },
@@ -230,6 +251,7 @@ let pixelRatio
 function resize() {
   camera.aspect = innerWidth / innerHeight
   if (lab) camera.fov = Math.max(40, 2 * Math.atan(0.46 / camera.aspect) * 180 / Math.PI)
+  if (realistic) camera.fov = camera.aspect < 1 ? 68 : 53
   if (openCoast) camera.fov = camera.aspect < 1 ? 69 : 60
   camera.updateProjectionMatrix()
   pixelRatio = Math.min(devicePixelRatio, 1.7, Math.sqrt(3500000 / (innerWidth * innerHeight)))
@@ -281,7 +303,9 @@ function pinch() {
 }
 
 function zoom(factor) {
-  distance = T.MathUtils.clamp(distance * factor, lab ? 4 : openCoast ? 4.2 : 9, openCoast ? 15 : 36)
+  const min = realistic ? 5.4 : lab ? 4 : openCoast ? 4.2 : 9
+  const max = realistic ? 17 : openCoast ? 15 : 36
+  distance = T.MathUtils.clamp(distance * factor, min, max)
   updateCamera()
 }
 
@@ -323,7 +347,7 @@ canvas.onpointerup = e => {
   if (dragged || e.button !== 0) return
   if (state.clean) return ui.toggleView()
   if (point(e)) drop()
-  else ui.message('Выберите точку ближе к воде', true)
+  else ui.message(realistic ? 'Бросайте в воду рядом с волнорезами' : 'Выберите точку ближе к воде', true)
 }
 
 canvas.onpointerleave = () => {

@@ -174,7 +174,7 @@ input { accent-color: var(--sun); margin: 15px 0 5px; cursor: pointer; }
 :is(.coast, .lab) .shapes { width: 100%; }
 :is(.coast, .lab) .shapes button { flex: 1; }
 
-@media (max-width: 1010px) {
+@media (max-width: 1120px) {
   .scenes { top: 68px; padding: 4px; border-radius: 15px; }
   .scenes a { font-size: 13px; padding: 8px 10px; gap: 5px; }
   .popup { z-index: 1; }
@@ -221,4 +221,16 @@ input { accent-color: var(--sun); margin: 15px 0 5px; cursor: pointer; }
 }
 @media (max-height: 550px) {
   .lab:not(.clean) .lab-tools { bottom: 58px; zoom: .85; }
+}
+
+@media (max-width: 450px) {
+  .scenes a { font-size: 12px; padding: 9px 8px; }
+  .scenes a span { display: none; }
+}
+
+.realism .hint.notice {
+  display: flex;
+  position: absolute;
+  bottom: 126px;
+  white-space: nowrap;
 }

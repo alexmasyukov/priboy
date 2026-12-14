@@ -1,6 +1,7 @@
 import * as T from 'three'
 
 const paths = {
+  horizon: 'M2 14h20M6 14a6 6 0 0 1 12 0M12 2v3M4 6l2 2M20 6l-2 2M5 18h14M9 22h6',
   mesh: 'M3 17L9 3l12 5-2 13zM9 3l4 10 8-5M3 17l10-4 6 8',
   side: 'M3 5h18v14H3zM3 14l6-3 4 2 8-4',
   cloud: 'M7 19a5 5 0 1 1 1-10 6 6 0 0 1 11.6 2.4A4 4 0 0 1 19 19z',
@@ -60,7 +61,9 @@ export function controls(state, renderer, makeObject, actions) {
   document.querySelectorAll('[data-icon]').forEach(el => icon(el, el.dataset.icon))
   const coast = document.body.classList.contains('coast')
   const lab = document.body.classList.contains('lab')
-  byId(lab ? 'lab' : coast ? 'coast' : 'bay').setAttribute('aria-current', 'page')
+  const realistic = document.body.classList.contains('realism')
+  if (realistic) document.querySelector('[data-mode="surface"]').textContent = 'Вода'
+  byId(realistic ? 'realism' : lab ? 'lab' : coast ? 'coast' : 'bay').setAttribute('aria-current', 'page')
   const hint = byId('instruction')
   let timer
 
