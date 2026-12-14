@@ -118,3 +118,79 @@ input { accent-color: var(--sun); margin: 15px 0 5px; cursor: pointer; }
   .hint { display: none; }
   header { top: 8px; zoom: .85; }
 }
+
+.scenes {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px;
+  border-radius: 18px;
+  gap: 4px;
+}
+
+.scenes a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px;
+  color: #dce4eb;
+  text-decoration: none;
+  font-size: 14px;
+  border-radius: 12px;
+}
+
+.scenes a:hover { background: #ffffff16; }
+.scenes [aria-current] { color: var(--sun); background: #ffca601c; }
+.scenes svg { width: 19px; height: 19px; }
+.clean :is(header, footer) { display: none; }
+.clean canvas { cursor: none; }
+#object-tools { display: flex; align-items: center; gap: 18px; }
+#tools { display: none; }
+.coast .dock { position: relative; padding: 7px; gap: 6px; border-radius: 20px; }
+.coast .hint:not(.notice) { display: none; }
+.coast #drop { padding: 0 17px; height: 46px; font-size: 14px; border-radius: 14px; }
+.coast #tools { display: flex; gap: 10px; height: 46px; padding: 0 10px; font-size: 14px; }
+#tools img { width: 38px; }
+#tools [data-icon] { transform: rotate(180deg); }
+#tools[aria-expanded=true] [data-icon] { transform: none; }
+
+.coast #object-tools {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(362px, 94vw);
+  padding: 12px;
+  border-radius: 22px;
+  flex-direction: column;
+  background: #10232ff5;
+  gap: 12px;
+  box-shadow: 0 3px 12px #0003;
+}
+
+.coast #object-tools .rule { display: none; }
+.coast .size { display: flex; gap: 20px; align-items: center; }
+.coast .shapes { width: 100%; }
+.coast .shapes button { flex: 1; }
+
+@media (max-width: 890px) {
+  .scenes { top: 68px; padding: 4px; border-radius: 15px; }
+  .scenes a { font-size: 13px; padding: 8px 14px; }
+  .popup { z-index: 1; }
+}
+
+@media (max-width: 730px) {
+  .scenes { top: 54px; }
+  .actions button { width: clamp(26px, 8vw, 34px); }
+  #object-tools { display: contents; }
+  .coast #object-tools { display: flex; }
+  .coast .dock { width: auto; flex-wrap: nowrap; }
+  .coast #tools, .coast #drop { font-size: 13px; padding: 0 9px; gap: 6px; }
+  .coast #tools img { width: 32px; }
+  .coast #tools { white-space: nowrap; }
+}
+
+@media (max-width: 370px) {
+  .logo { display: none; }
+}

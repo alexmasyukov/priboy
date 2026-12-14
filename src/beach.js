@@ -116,8 +116,11 @@ function scatter(scene) {
 }
 
 export function buildBeach(scene, physics, uniforms) {
-  shore(scene, uniforms)
-  scatter(scene)
+  if (!physics.sea.openCoast) {
+    shore(scene, uniforms)
+    scatter(scene)
+  }
+
   const stoneMap = makeStone()
 
   const material = color => new T.MeshStandardMaterial({
@@ -145,6 +148,8 @@ export function buildBeach(scene, physics, uniforms) {
     mesh.scale.setScalar(size)
     return mesh
   }
+
+  if (physics.sea.openCoast) return makeObject
 
   function place(kind, x, z, size, yaw, mat) {
     const mesh = makeObject(kind, size, mat)

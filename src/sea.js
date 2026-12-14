@@ -4,9 +4,9 @@ export const DT = 1 / 60
 const N = NX * NZ, ratio = DT / DX
 const field = () => new Float32Array(N)
 
-function flux(h, q, neighbors, slope) {
+function flux(h, q, neighbors, slope, coast) {
   const next = 0.88 * q + 0.06 * neighbors + 9.81 * ratio * h * slope
-  const damped = next / (1.001 + 0.003 * Math.abs(next) / (h * h + 0.002))
+  const damped = next / (1.001 + (coast ? 0.00115 : 0.003) * Math.abs(next) / (h * h + 0.002))
   return Math.max(-4 * h, Math.min(4 * h, damped))
 }
 
@@ -20,20 +20,31 @@ export function terrain(x, z) {
   return Math.max(-3.95, -0.134 * d - 0.042 * Math.max(0, d - 4) + sand)
 }
 
+export function shingle(x, z) {
+  const d = x - 0.12 * Math.sin(0.63 * z) - 0.06 * Math.sin(1.21 * z)
+  const slope = -0.109 * d - 0.066 * Math.max(0, d - 4)
+  return Math.max(-3.95, slope + 0.012 * Math.sin(2.5 * x + z) + 0.008 * Math.cos(4 * z - x))
+}
+
 export class Sea {
   base = field()
   bed = field()
   level = field()
   foam = field()
+  wet = field()
+  nextFoam = field()
   qx = field()
   qz = field()
   pixels = new Float32Array(4 * N)
   time = 0
   wind = 8
 
-  constructor() {
+  constructor(openCoast = false) {
+    this.openCoast = openCoast
+    this.terrain = openCoast ? shingle : terrain
+
     for (let i = 0; i < N; i++) {
-      this.base[i] = terrain(X0 + (i % NX) * DX, Z0 + Math.floor(i / NX) * DX)
+      this.base[i] = this.terrain(X0 + (i % NX) * DX, Z0 + Math.floor(i / NX) * DX)
     }
     this.bed.set(this.base)
   }
@@ -44,6 +55,8 @@ export class Sea {
     this.qx.fill(0)
     this.qz.fill(0)
     this.foam.fill(0)
+    this.nextFoam.fill(0)
+    this.wet.fill(0)
 
     for (let i = 0; i < N; i++) {
       this.level[i] = Math.max(this.bed[i], 0)
@@ -72,9 +85,18 @@ export class Sea {
         const i = row * NX + col
         const x = X0 + col * DX
         const h = Math.max(0, -this.bed[i])
-        const phase = x + offset + Math.max(0, 20 - x) ** 2 * 0.021
 
-        const wave = k * (
+        // For the initial long swell, integrate 1/sqrt(g h) over a sloping beach.
+        const phase = this.openCoast
+          ? (x >= 26 ? x : 2 * Math.sqrt(26 * Math.max(0, x)) - 26) + offset * 0.42
+          : x + offset + Math.max(0, 20 - x) ** 2 * 0.021
+
+        const wave = this.openCoast ? k * (
+          0.158 * Math.sin(0.284 * phase + 1.74 * t + 0.022 * z) +
+          0.043 * Math.sin(0.335 * phase + 2.08 * t - 0.065 * z + 2.8) +
+          0.025 * Math.sin(0.625 * phase + 3.86 * t + 0.12 * z) +
+          0.008 * Math.sin(1.17 * phase + 7.21 * t - 0.35 * z)
+        ) : k * (
           0.158 * Math.sin(0.56 * phase + 3.42 * t + 0.086 * z) +
           0.092 * Math.sin(0.815 * phase + 5.08 * t - 0.21 * z + 1) +
           0.047 * Math.sin(1.28 * phase + 7.91 * t + 0.45 * z) +
@@ -82,7 +104,7 @@ export class Sea {
         )
 
         const w = initial ? 1 : 0.012 * (col - start)
-        const y = wave * Math.min(1, h * 3)
+        const y = wave * Math.min(1, h * (this.openCoast ? 8 : 3))
         this.level[i] += (Math.max(this.bed[i], y) - this.level[i]) * w
         this.qx[i] += (-Math.sqrt(9.81 * h) * y - this.qx[i]) * w
       }
@@ -122,8 +144,8 @@ export class Sea {
       const l = y[i], r = y[i + 1], d = y[i + NX]
       const hx = Math.min(4.6, Math.max(l, r) - Math.max(b[i], b[i + 1]))
       const hz = Math.min(4.6, Math.max(l, d) - Math.max(b[i], b[i + NX]))
-      qx[i] = hx > 0 && i % NX !== NX - 1 ? flux(hx, qx[i], qx[i - 1] + qx[i + 1], l - r) : 0
-      qz[i] = hz > 0 ? flux(hz, qz[i], qz[i - NX] + qz[i + NX], l - d) : 0
+      qx[i] = hx > 0 && i % NX !== NX - 1 ? flux(hx, qx[i], qx[i - 1] + qx[i + 1], l - r, this.openCoast) : 0
+      qz[i] = hz > 0 ? flux(hz, qz[i], qz[i - NX] + qz[i + NX], l - d, this.openCoast) : 0
     }
 
     // Limit outgoing volume per donor cell, retaining mass at the moving shoreline.
@@ -147,8 +169,28 @@ export class Sea {
       const edge = Math.min(i, N - i) / (NX * 20)
       y[i] = b[i] + h
       if (edge < 1) y[i] += (Math.max(0, b[i]) - y[i]) * 0.13 * (1 - edge)
+
+      if (this.openCoast) {
+        // Upwind transport of white water and the wet trace of receding swash.
+        const u = 0.5 * ratio * (qx[i] + qx[i - 1]) / (0.04 + h)
+        const v = 0.5 * ratio * (qz[i] + qz[i - NX]) / (0.04 + h)
+        const along = foam[u < 0 ? i + 1 : i - 1] - foam[i]
+        const across = foam[v < 0 ? i + NX : i - NX] - foam[i]
+        const transported = foam[i] + Math.min(0.5, Math.abs(u)) * along + Math.min(0.5, Math.abs(v)) * across
+        const breaking = Math.max(0, dh - 0.005) * Math.max(0, 1 - 0.86 * h)
+        const wash = Math.max(0, -u - 0.031) * Math.max(0, 1 - h * 2.8)
+        this.nextFoam[i] = Math.min(1.5, transported * (h < 0.004 ? 0.85 : 0.988) + 8 * breaking + 1.9 * wash)
+        this.wet[i] = h > 0.012 ? 1 : this.wet[i] * 0.998
+        continue
+      }
+
       const surf = Math.max(0, Math.abs(qx[i]) + Math.abs(qz[i]) - 0.8 * h) / (0.12 + h)
       foam[i] = Math.min(1.4, foam[i] * 0.983 + 0.026 * surf + 0.34 * Math.max(0, dh - 0.026) / (1 + h * h))
+    }
+
+    if (this.openCoast) {
+      this.foam = this.nextFoam
+      this.nextFoam = foam
     }
 
     this.drive()
@@ -162,7 +204,7 @@ export class Sea {
       pixels[4 * i] = h > 0.001 ? level[i] : Math.min(bed[i] - 0.01, 0.08)
       pixels[4 * i + 1] = foam[i]
       pixels[4 * i + 2] = h
-      pixels[4 * i + 3] = base[i]
+      pixels[4 * i + 3] = this.openCoast ? this.wet[i] : base[i]
     }
   }
 }

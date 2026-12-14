@@ -1,6 +1,9 @@
 import * as T from 'three'
 
 const paths = {
+  cloud: 'M7 19a5 5 0 1 1 1-10 6 6 0 0 1 11.6 2.4A4 4 0 0 1 19 19z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5',
+  eye: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   waves: 'M2 6q2.5 -3 5 0t5 0 5 0 5 0M2 12q2.5 -3 5 0t5 0 5 0 5 0M2 18q2.5 -3 5 0t5 0 5 0 5 0',
   pause: 'M8 5v14M16 5v14',
   play: 'M6 4v16l14-8z',
@@ -53,18 +56,27 @@ function thumbnails(renderer, makeObject) {
 export function controls(state, renderer, makeObject, actions) {
   thumbnails(renderer, makeObject)
   document.querySelectorAll('[data-icon]').forEach(el => icon(el, el.dataset.icon))
+  const coast = document.body.classList.contains('coast')
+  byId(coast ? 'coast' : 'bay').setAttribute('aria-current', 'page')
   const hint = byId('instruction')
   let timer
 
-  function message(text) {
+  function message(text, notify = false) {
+    hint.parentElement.classList.toggle('notice', notify)
     clearTimeout(timer)
     hint.textContent = text
     timer = setTimeout(() => {
+      hint.parentElement.classList.remove('notice')
       hint.textContent = 'Тяните для поворота · Колесо для масштаба'
     }, 3600)
   }
 
   const panels = { weather: 'wind-panel', settings: 'prefs' }
+
+  if (coast) {
+    panels.tools = 'object-tools'
+    byId('object-tools').hidden = true
+  }
 
   function close() {
     const open = Object.values(panels).some(name => !byId(name).hidden)
@@ -107,13 +119,26 @@ export function controls(state, renderer, makeObject, actions) {
   }
 
   choose('rate', rate => state.rate = Number(rate))
-  choose('shape', shape => state.shape = shape)
+
+  function selectedObject() {
+    const button = document.querySelector('[data-shape="' + state.shape + '"]')
+    byId('selection').textContent = button.textContent + ' · ' + byId('size').value
+    byId('tools').querySelector('img').src = button.querySelector('img').src
+  }
+
+  choose('shape', shape => {
+    state.shape = shape
+    selectedObject()
+  })
+
+  selectedObject()
 
   function resize(delta) {
     state.size = Math.round(10 * (state.size + delta)) / 10
     byId('less').disabled = state.size <= 0.6
     byId('more').disabled = state.size >= 3.2
     byId('size').value = state.size.toFixed(1).replace('.', ',') + ' м'
+    selectedObject()
   }
 
   byId('less').onclick = () => resize(-0.2)
@@ -124,6 +149,7 @@ export function controls(state, renderer, makeObject, actions) {
     actions.pause(value)
     icon(byId('pause'), value ? 'play' : 'pause', value ? 'Продолжить' : 'Пауза')
     clearTimeout(timer)
+    hint.parentElement.classList.toggle('notice', value)
     hint.textContent = value ? 'На паузе · Пробел для продолжения' : 'Нажмите на воду, чтобы бросить'
   }
 
@@ -153,10 +179,26 @@ export function controls(state, renderer, makeObject, actions) {
     close()
   }
 
-  byId('drop').onclick = actions.drop
+  byId('drop').onclick = () => {
+    close()
+    actions.drop()
+  }
+
+  function toggleView() {
+    close()
+    const hidden = document.body.classList.toggle('clean')
+    actions.clean(hidden)
+  }
+
+  byId('hide').onclick = toggleView
 
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') close()
+    if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey) toggleView()
+    if (e.key === 'Escape') {
+      if (document.body.classList.contains('clean')) toggleView()
+      else close()
+    }
+
     if (e.target.tagName === 'INPUT') return
     if (e.code === 'Space') {
       e.preventDefault()
@@ -164,5 +206,5 @@ export function controls(state, renderer, makeObject, actions) {
     }
   })
 
-  return { message, pause, close }
+  return { message, pause, close, toggleView }
 }

@@ -5,17 +5,20 @@ import * as T from 'three'
 import { Sea, DT } from './sea.js'
 import { Physics } from './physics.js'
 import { makeNoise } from './textures.js'
+import { buildShingle } from './shingle.js'
 import { buildBeach } from './beach.js'
 import { ocean } from './ocean.js'
 
+const openCoast = new URLSearchParams(location.search).get('scene') !== 'bay'
+document.body.classList.toggle('coast', openCoast)
 const canvas = document.querySelector('#view')
 const renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' })
 renderer.setClearColor(0x000000, 0)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene()
-const camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.2, 140)
-const sun = new T.DirectionalLight(0xfff1d7, 2.45)
+const camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.16, openCoast ? 1200 : 140)
+const sun = new T.DirectionalLight(openCoast ? 0xe2ecff : 0xfff1d7, openCoast ? 0.86 : 2.45)
 sun.position.set(9, 15, -10)
 sun.castShadow = true
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 19, bottom: -19, near: 0.5, far: 60 })
@@ -23,9 +26,13 @@ sun.shadow.mapSize.set(2048, 2048)
 sun.shadow.normalBias = 0.015
 sun.shadow.bias = -0.00008
 sun.shadow.radius = 3
-scene.add(sun, new T.HemisphereLight(0xe2f3ff, 0xffdfbb, 1.48))
 
-const sea = new Sea()
+scene.add(sun, openCoast
+  ? new T.HemisphereLight(0xe5efff, 0x736f68, 2.15)
+  : new T.HemisphereLight(0xe2f3ff, 0xffdfbb, 1.48)
+)
+
+const sea = new Sea(openCoast)
 const audio = soundscape()
 
 const physics = new Physics(sea, (x, y, z, radius, speed) => {
@@ -40,8 +47,15 @@ const uniforms = {
 }
 
 const makeObject = buildBeach(scene, physics, uniforms)
+
+if (openCoast) {
+  buildShingle(scene, uniforms.noiseMap)
+}
+
 const { draw, overlay } = ocean(renderer, scene, camera, sea, uniforms)
-const spray = splashes(overlay)
+// The fine shingle is visible to the main camera only.
+camera.layers.enable(1)
+const spray = splashes(overlay, openCoast ? uniforms.noiseMap : null)
 
 const state = { wind: 8, height: 8, size: 1.6, rate: 1, paused: false, shape: 'cube' }
 const target = new T.Vector3()
@@ -85,6 +99,19 @@ function aim(x, z) {
 
 function home() {
   const portrait = innerWidth < innerHeight
+
+  if (openCoast) {
+    focus.set(1.5, 1.59, 0)
+    yaw = -1.17
+    elevation = 0.072
+    distance = 7.8
+    updateCamera()
+    aim(4.3, -1.18)
+    lastDrop.copy(target)
+    marker.visible = false
+    return
+  }
+
   focus.set(portrait ? 0.15 : 2.65, 0, 0)
   yaw = portrait ? 0.14 : 0.29
   elevation = portrait ? 0.92 : 0.74
@@ -115,15 +142,24 @@ function drop() {
 
 const ui = controls(state, renderer, makeObject, {
   reset, home, sound: audio.toggle, pause: audio.pause,
+
+  clean(hidden) {
+    marker.visible = false
+    state.clean = hidden
+    dirty = true
+  },
+
   drop() {
     aim(lastDrop.x, lastDrop.z)
     drop()
   }
 })
+
 let pixelRatio
 
 function resize() {
   camera.aspect = innerWidth / innerHeight
+  if (openCoast) camera.fov = camera.aspect < 1 ? 69 : 60
   camera.updateProjectionMatrix()
   pixelRatio = Math.min(devicePixelRatio, 1.7, Math.sqrt(3500000 / (innerWidth * innerHeight)))
   renderer.setPixelRatio(pixelRatio)
@@ -137,8 +173,7 @@ window.addEventListener('resize', resize)
 
 function point(event) {
   ray.setFromCamera({ x: event.clientX / innerWidth * 2 - 1, y: 1 - event.clientY / innerHeight * 2 }, camera)
-  ray.ray.intersectPlane(plane, cursor)
-  if (cursor.x < -5 || cursor.x > 21 || Math.abs(cursor.z) > 22) {
+  if (!ray.ray.intersectPlane(plane, cursor) || cursor.x < -5 || cursor.x > 21 || Math.abs(cursor.z) > 22) {
     marker.visible = false
     dirty = true
     return false
@@ -160,7 +195,7 @@ function pinch() {
 }
 
 function zoom(factor) {
-  distance = T.MathUtils.clamp(distance * factor, 9, 31)
+  distance = T.MathUtils.clamp(distance * factor, openCoast ? 4.2 : 9, openCoast ? 15 : 31)
   updateCamera()
 }
 
@@ -175,7 +210,7 @@ canvas.onpointerdown = event => {
 canvas.onpointermove = event => {
   const old = pointers.get(event.pointerId)
   if (!old) {
-    if (event.pointerType === 'mouse') point(event)
+    if (!state.clean && event.pointerType === 'mouse') point(event)
     return
   }
 
@@ -190,8 +225,8 @@ canvas.onpointermove = event => {
     if (next && spread) zoom(spread / next)
     spread = next
   } else {
-    yaw = T.MathUtils.clamp(yaw - dx * 0.006, -0.95, 1.1)
-    elevation = T.MathUtils.clamp(elevation + dy * 0.006, 0.65, 1.44)
+    yaw = T.MathUtils.clamp(yaw - dx * 0.006, openCoast ? -1.98 : -0.95, openCoast ? -1.12 : 1.1)
+    elevation = T.MathUtils.clamp(elevation + dy * 0.006, openCoast ? 0 : 0.65, 1.44)
     updateCamera()
   }
 }
@@ -199,12 +234,16 @@ canvas.onpointermove = event => {
 canvas.onpointerup = e => {
   pointers.delete(e.pointerId)
   if (dragged || e.button !== 0) return
+  if (state.clean) return ui.toggleView()
   if (point(e)) drop()
-  else ui.message('Выберите точку ближе к воде')
+  else ui.message('Выберите точку ближе к воде', true)
 }
 
 canvas.onpointerleave = () => {
-  if (!pointers.size) aim(lastDrop.x, lastDrop.z)
+  if (!pointers.size && !state.clean) {
+    aim(lastDrop.x, lastDrop.z)
+    if (openCoast) marker.visible = false
+  }
 }
 
 canvas.onpointercancel = e => pointers.delete(e.pointerId)

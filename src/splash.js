@@ -1,14 +1,42 @@
 import * as T from 'three'
 
 // Ballistic spray and a short-lived corrugated sheet of water around the impact.
-export function splashes(scene) {
+function spraySheet(noise) {
+  const material = new T.MeshBasicMaterial({
+    color: 0xb6ccdb, side: T.DoubleSide, transparent: true, depthWrite: false
+  })
+
+  material.onBeforeCompile = shader => {
+    shader.uniforms.noise = noise
+    shader.vertexShader = 'varying vec2 sheetUv;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nsheetUv=vec2(uv.x,1.-uv.y);'
+    )
+
+    shader.fragmentShader = 'uniform sampler2D noise; varying vec2 sheetUv;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `
+        vec4 n = texture2D(noise,sheetUv*vec2(2.,0.19));
+        vec4 spray = texture2D(noise,sheetUv*vec2(4.,0.38)+0.07*n.rr);
+        float density = n.r + 0.28*spray.g + 0.15*spray.b - sheetUv.y*0.55;
+        diffuseColor.a *= smoothstep(0.12,0.53,density)*(1.-smoothstep(0.42,1.,sheetUv.y));
+        diffuseColor.rgb *= 0.68 + 0.83*spray.r;
+      `
+    )
+  }
+
+  return material
+}
+
+export function splashes(scene, noise) {
+  const openCoast = Boolean(noise)
   const live = []
-  const count = 920, segments = 96
+  const count = openCoast ? 1600 : 920, segments = openCoast ? 192 : 96
+
   const sheet = new T.MeshBasicMaterial({
     color: 0xcefff9, side: T.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false
   })
 
   const droplets = new T.ShaderMaterial({
+    defines: openCoast ? { OPEN_COAST: 1 } : {},
     transparent: true,
     depthWrite: false,
     vertexShader: `
@@ -17,14 +45,22 @@ export function splashes(scene) {
       void main() {
         vec4 view = modelViewMatrix * vec4(position,1.);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = clamp(size*1850./-view.z,1.,24.);
+        #ifdef OPEN_COAST
+          gl_PointSize = clamp(size*540./-view.z,1.,9.);
+        #else
+          gl_PointSize = clamp(size*1850./-view.z,1.,24.);
+        #endif
         fade = smoothstep(-0.1,0.35,position.y);
       }`,
     fragmentShader: `
       varying float fade;
       void main() {
         float d = length(gl_PointCoord - 0.5);
-        gl_FragColor = vec4(0.89,1.,1., fade * (1.-smoothstep(0.22,0.5,d)));
+        #ifdef OPEN_COAST
+          gl_FragColor = vec4(0.83,0.89,0.93, 0.78*fade * (1.-smoothstep(0.1,0.5,d)));
+        #else
+          gl_FragColor = vec4(0.89,1.,1., fade * (1.-smoothstep(0.22,0.5,d)));
+        #endif
       }`
   })
 
@@ -36,7 +72,7 @@ export function splashes(scene) {
     geo.setAttribute('size', size)
     const spray = new T.Points(geo, droplets)
     spray.frustumCulled = false
-    const crown = new T.Mesh(new T.PlaneGeometry(1, 1, segments, 5), sheet.clone())
+    const crown = new T.Mesh(new T.PlaneGeometry(1, 1, segments, 5), openCoast ? spraySheet(noise) : sheet.clone())
     crown.frustumCulled = false
     const force = Math.min(11, speed * 0.63 * Math.sqrt(radius))
     const particles = []

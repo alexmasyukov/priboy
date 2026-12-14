@@ -19,7 +19,12 @@
         <span data-icon="wind"></span><span id="reading">8 м/с</span><span data-icon="chevron"></span>
       </button>
     </div>
+    <nav class="glass scenes" aria-label="Сцена">
+      <a href="?scene=coast" id="coast"><span data-icon="cloud"></span>Берег</a>
+      <a href="?scene=bay" id="bay"><span data-icon="sun"></span>Бухта</a>
+    </nav>
     <div class="glass actions">
+      <button id="hide" aria-label="Скрыть интерфейс (H)" data-icon="eye"></button>
       <button id="pause" aria-label="Пауза" data-icon="pause"></button>
       <button id="reset" aria-label="Начать заново" data-icon="reset"></button>
       <div class="rule"></div>
@@ -45,19 +50,24 @@
   <footer>
     <div class="hint glass"><span data-icon="mouse"></span><span id="instruction">Нажмите на воду, чтобы бросить</span></div>
     <div class="glass dock">
-      <div class="shapes" role="group" aria-label="Форма">
-        <button data-shape="cube" aria-pressed="true"><img alt="">Куб</button>
-        <button data-shape="ball"><img alt="">Шар</button>
-        <button data-shape="cylinder"><img alt="">Цилиндр</button>
-        <button data-shape="slab"><img alt="">Блок</button>
-      </div>
-      <div class="rule"></div>
-      <div class="size">
-        <span>Размер</span>
-        <div class="stepper">
-          <button id="less" aria-label="Уменьшить" data-icon="minus"></button>
-          <output id="size">1,6 м</output>
-          <button id="more" aria-label="Увеличить" data-icon="plus"></button>
+      <button id="tools" aria-label="Выбор предмета" aria-expanded="false" aria-controls="object-tools">
+        <img alt=""><span id="selection">Куб · 1,6 м</span><span data-icon="chevron"></span>
+      </button>
+      <div id="object-tools">
+        <div class="shapes" role="group" aria-label="Форма">
+          <button data-shape="cube" aria-pressed="true"><img alt="">Куб</button>
+          <button data-shape="ball"><img alt="">Шар</button>
+          <button data-shape="cylinder"><img alt="">Цилиндр</button>
+          <button data-shape="slab"><img alt="">Блок</button>
+        </div>
+        <div class="rule"></div>
+        <div class="size">
+          <span>Размер</span>
+          <div class="stepper">
+            <button id="less" aria-label="Уменьшить" data-icon="minus"></button>
+            <output id="size">1,6 м</output>
+            <button id="more" aria-label="Увеличить" data-icon="plus"></button>
+          </div>
         </div>
       </div>
       <button id="drop"><span data-icon="drop"></span>Бросить</button>

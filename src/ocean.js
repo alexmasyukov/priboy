@@ -1,4 +1,6 @@
 import * as T from 'three'
+import sky from './sky.glsl?raw'
+import surf from './surf.frag?raw'
 import vertexShader from './water.vert?raw'
 import fragmentShader from './water.frag?raw'
 import { NX, NZ, X0, Z0, DX } from './sea.js'
@@ -17,16 +19,39 @@ export function ocean(renderer, scene, camera, sea, uniforms) {
   const resolution = new T.Vector2()
   const pass = new T.Scene()
 
+  const defines = sea.openCoast ? { OPEN_COAST: 1 } : {}
+
+  const gridUniforms = {
+    ...uniforms,
+    stateMap: { value: state },
+    origin: { value: new T.Vector2(X0, Z0) },
+    grid: { value: new T.Vector2(NX, NZ) },
+    cell: { value: DX },
+    range: { value: new T.Vector2(camera.near, camera.far) },
+    resolution: { value: resolution }
+  }
+
   const copy = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    defines,
     depthFunc: T.AlwaysDepth,
     uniforms: {
+      ...gridUniforms,
       image: { value: bottom.texture },
-      depths: { value: bottom.depthTexture },
-      resolution: { value: resolution },
-      range: { value: new T.Vector2(camera.near, camera.far) }
+      depths: { value: bottom.depthTexture }
     },
-    vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 viewRay;
+      void main(){
+        vUv=uv;
+        vec3 ray = vec3(position.x/projectionMatrix[0][0], position.y/projectionMatrix[1][1], -1.);
+        viewRay = ray * mat3(viewMatrix);
+        gl_Position=vec4(position.xy,0.,1.);
+      }`,
     fragmentShader: `
+      #ifdef OPEN_COAST
+        ${sky}
+      #endif
       varying vec2 vUv;
       uniform sampler2D image, depths;
       uniform vec2 resolution, range;
@@ -40,6 +65,18 @@ export function ocean(renderer, scene, camera, sea, uniforms) {
         gl_FragColor = texture2D(image, vUv);
         gl_FragDepth = texture2D(depths,vUv).r;
         float z = linearDepth(vUv);
+        #ifdef OPEN_COAST
+          if (gl_FragDepth >= 1.) {
+            gl_FragColor = vec4(atmosphere(normalize(viewRay)),1.);
+            #include <colorspace_fragment>
+            return;
+          }
+          vec3 p = cameraPosition + z*viewRay;
+          vec2 st = ((p.xz-origin)/cell+0.5)/grid;
+          float trace = texture2D(stateMap,st).a * (1.-smoothstep(0.05,0.55,p.y));
+          gl_FragColor.rgb *= 1.-trace*0.6;
+          gl_FragColor.rgb += trace*vec3(0.018,0.028,0.04);
+        #endif
         float ao = 0.;
         vec2 dir = vec2(0.87,0.49);
         vec2 unit = resolution.y / (resolution*z);
@@ -63,28 +100,24 @@ export function ocean(renderer, scene, camera, sea, uniforms) {
   plane.translate(X0 + (NX - 1) * DX / 2, 0, Z0 + (NZ - 1) * DX / 2)
 
   const water = new T.Mesh(plane, new T.ShaderMaterial({
+    defines,
     uniforms: {
-      ...uniforms,
-      stateMap: { value: state },
-      origin: { value: new T.Vector2(X0, Z0) },
-      grid: { value: new T.Vector2(NX, NZ) },
-      cell: { value: DX },
-      range: { value: new T.Vector2(camera.near, camera.far) },
-      resolution: { value: resolution },
+      ...gridUniforms,
       bottomMap: { value: bottom.texture },
       depthMap: { value: bottom.depthTexture },
       mirrorMap: { value: mirror.texture }
     },
-    vertexShader, fragmentShader
+    vertexShader, fragmentShader: sea.openCoast ? surf : fragmentShader
   }))
 
   // Extend the outermost rows beyond the numerical tank for distant water.
+  const extent = sea.openCoast ? 1400 : 100
   const coords = plane.attributes.position
 
   for (let i = 0; i < coords.count; i++) {
-    if (coords.getZ(i) < Z0 + 0.1) coords.setZ(i, -100)
-    if (coords.getZ(i) > -Z0 - 0.3) coords.setZ(i, 100)
-    if (coords.getX(i) > X0 + (NX - 2) * DX) coords.setX(i, 100)
+    if (coords.getZ(i) < Z0 + 0.1) coords.setZ(i, -extent)
+    if (coords.getZ(i) > -Z0 - 0.3) coords.setZ(i, extent)
+    if (coords.getX(i) > X0 + (NX - 2) * DX) coords.setX(i, extent)
   }
 
   pass.add(water)

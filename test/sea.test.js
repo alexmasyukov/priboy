@@ -71,3 +71,50 @@ test('all four shapes impact once and reset removes their footprints', () => {
   assert.equal(physics.bodies.length, 0)
   assert.deepEqual(sea.bed, sea.base)
 })
+
+test('open coast produces breaking waves and leaves wet gravel after backwash', () => {
+  const sea = new Sea(true)
+  sea.reset(8)
+  const middle = NX * Math.floor(NZ / 2)
+  let crest = 0
+  let receded = false
+  const front = []
+
+  for (let step = 0; step < 300; step++) {
+    sea.step(8)
+    const start = sea.level.subarray(middle, middle + NX).findIndex((h, i) => h > sea.base[middle + i] + 0.01)
+    front.push(start)
+
+    for (let j = middle; j < middle + 85; j++) {
+      crest = Math.max(crest, sea.foam[j])
+      if (sea.base[j] > 0 && sea.level[j] - sea.base[j] < 0.003 && sea.wet[j] > 0.5) receded = true
+    }
+  }
+
+  assert.ok(Math.max(...front) - Math.min(...front) >= 6)
+  assert.ok(receded)
+  assert.ok(crest > 0.4)
+  assert.ok(sea.level.every((y, i) => y >= sea.bed[i] && y < 2))
+  sea.reset(0)
+  assert.ok(sea.foam.every(v => v === 0))
+  assert.ok(sea.wet.every((v, i) => sea.base[i] < 0 || v === 0))
+})
+
+test('a ball can strike still water on the open coast', () => {
+  const sea = new Sea(true)
+  const impacts = []
+  const physics = new Physics(sea, (...args) => impacts.push(args))
+  physics.reset(0)
+  physics.drop(new Object3D(), 'ball', 1.6, 4.3, -1.18, 8)
+  let peak = 0
+
+  for (let step = 0; step < 155; step++) {
+    physics.step()
+    sea.step(0)
+    peak = Math.max(peak, sea.sample(6.9, -1.18))
+  }
+
+  assert.equal(impacts.length, 1)
+  assert.ok(peak > 0.03)
+  assert.ok(sea.bed.some((v, i) => v > sea.base[i] + 0.3))
+})

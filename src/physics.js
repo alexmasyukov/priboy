@@ -1,5 +1,5 @@
 import * as C from 'cannon-es'
-import { NX, NZ, X0, Z0, DX, DT, terrain } from './sea.js'
+import { NX, NZ, X0, Z0, DX, DT } from './sea.js'
 
 export const shapes = {
   cube: [1, 1, 1],
@@ -92,7 +92,7 @@ export class Physics {
     this.world.defaultContactMaterial.restitution = 0.07
 
     const heights = Array.from({ length: 121 }, (_, i) =>
-      Array.from({ length: 161 }, (_, j) => terrain(-16 + i * 0.4, 32 - j * 0.4))
+      Array.from({ length: 161 }, (_, j) => sea.terrain(-16 + i * 0.4, 32 - j * 0.4))
     )
 
     const ground = new C.Body({ shape: new C.Heightfield(heights, { elementSize: 0.4 }) })
@@ -149,11 +149,11 @@ export class Physics {
       const surface = sea.sample(x, z)
       const span = verticalSpan(body, item.kind, w, h, d)
       const immersion = Math.min(1, (surface - y) / span + 0.5)
-      if (immersion <= 0 || surface <= terrain(x, z) + 0.015) continue
+      if (immersion <= 0 || surface <= sea.terrain(x, z) + 0.015) continue
 
       if (!item.wet && v.y < -1) {
         const radius = Math.sqrt(w * d) * 0.66
-        const speed = -v.y * Math.min(1, (surface - terrain(x, z)) / (0.5 * h))
+        const speed = -v.y * Math.min(1, (surface - sea.terrain(x, z)) / (0.5 * h))
         sea.impact(x, z, radius, speed)
         this.onSplash(x, surface, z, radius, speed)
         item.wet = true
@@ -179,7 +179,7 @@ export class Physics {
       mesh.quaternion.copy(body.quaternion)
       const { x, y, z } = body.position
       const extent = verticalSpan(body, kind, w, h, d)
-      if ((!wet && body.velocity.y < -1) || y - extent / 2 > terrain(x, z) + 0.24) continue
+      if ((!wet && body.velocity.y < -1) || y - extent / 2 > sea.terrain(x, z) + 0.24) continue
       project(this.nextBed, body, kind, w, h, d)
     }
 
