@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102632">
+  <title>Прибой • Морская песочница</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="view" aria-label="Морское побережье"></canvas>
+  <header>
+    <div class="glass brand">
+      <div class="logo" data-icon="waves"></div>
+      <strong>Прибой</strong>
+      <div class="rule"></div>
+      <button id="weather" aria-label="Сила ветра" aria-expanded="false">
+        <span data-icon="wind"></span><span id="reading">8 м/с</span><span data-icon="chevron"></span>
+      </button>
+    </div>
+    <div class="glass actions">
+      <button id="pause" aria-label="Пауза" data-icon="pause"></button>
+      <button id="reset" aria-label="Начать заново" data-icon="reset"></button>
+      <div class="rule"></div>
+      <button id="audio" aria-label="Включить звук" data-icon="mute"></button>
+      <button id="settings" aria-label="Настройки" data-icon="settings" aria-expanded="false"></button>
+      <button id="full" aria-label="На весь экран" data-icon="expand"></button>
+    </div>
+    <section class="glass popup" id="wind-panel" hidden>
+      <label for="wind">Ветер <output id="wind-value">8 м/с</output></label>
+      <input type="range" id="wind" min="0" max="16" value="8">
+      <div class="ends"><span>Штиль</span><span>Сильный</span></div>
+    </section>
+    <section class="glass popup" id="prefs" hidden>
+      <label for="height">Высота сброса <output id="height-value">8 м</output></label>
+      <input type="range" id="height" min="1" max="20" value="8">
+      <label>Скорость времени</label>
+      <div class="rate">
+        <button data-rate="0.25">0,25×</button><button data-rate="0.5">0,5×</button><button data-rate="1" aria-pressed="true">1×</button>
+      </div>
+      <button id="home"><span data-icon="home"></span>Вернуть камеру</button>
+    </section>
+  </header>
+  <footer>
+    <div class="hint glass"><span data-icon="mouse"></span><span id="instruction">Нажмите на воду, чтобы бросить</span></div>
+    <div class="glass dock">
+      <div class="shapes" role="group" aria-label="Форма">
+        <button data-shape="cube" aria-pressed="true"><img alt="">Куб</button>
+        <button data-shape="ball"><img alt="">Шар</button>
+        <button data-shape="cylinder"><img alt="">Цилиндр</button>
+        <button data-shape="slab"><img alt="">Блок</button>
+      </div>
+      <div class="rule"></div>
+      <div class="size">
+        <span>Размер</span>
+        <div class="stepper">
+          <button id="less" aria-label="Уменьшить" data-icon="minus"></button>
+          <output id="size">1,6 м</output>
+          <button id="more" aria-label="Увеличить" data-icon="plus"></button>
+        </div>
+      </div>
+      <button id="drop"><span data-icon="drop"></span>Бросить</button>
+    </div>
+  </footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
